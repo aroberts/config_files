@@ -1,11 +1,12 @@
 #!/bin/bash
-# Disconnect and reconnect every connected WireGuard tunnel when the Wi-Fi
-# network changes. Run by the aroberts.wifi-vpn-bounce LaunchAgent.
+# Disconnect every active WireGuard tunnel when the Wi-Fi network changes, and
+# post a notification naming the tunnels. Run by the aroberts.wifi-vpn-bounce
+# LaunchAgent.
 #
 # SSID and BSSID are redacted for non-privileged processes on current macOS,
 # so a network change is detected as a change in the Wi-Fi service's
 # NetworkSignature (router address and router MAC). Roaming between access
-# points on one network keeps it and does not trigger a bounce.
+# points on one network keeps it and does not trigger a disconnect.
 #
 # Tunnels are the WireGuard app's (com.wireguard.macos) and are driven with
 # scutil --nc, which needs no sudo. Tailscale and other VPNs are left alone.
@@ -37,9 +38,10 @@ signature() {
   done < <(scutil <<< "list State:/Network/Service/[^/]+/IPv4" | awk '/subKey/ {print $NF}')
 }
 
-# prints the name of each connected WireGuard tunnel
+# prints the name of each WireGuard tunnel that is up or coming up; a tunnel
+# can be Reasserting or Connecting while the network changes under it
 active_tunnels() {
-  $nc list | awk '/^\* \(Connected\)/ && /com\.wireguard\.macos/ {
+  $nc list | awk '/^\* \((Connected|Connecting|Reasserting)\)/ && /com\.wireguard\.macos/ {
     if (match($0, /"[^"]*"/)) print substr($0, RSTART + 1, RLENGTH - 2)
   }'
 }
@@ -53,14 +55,32 @@ wait_for() { # <tunnel> <status> <seconds>
   return 1
 }
 
-bounce() {
-  local name
+notify() { # <message>
+  if [ -n "${WIFI_VPN_NOTIFY_CMD:-}" ]; then
+    $WIFI_VPN_NOTIFY_CMD "$1"
+    return
+  fi
+  # the message goes in through argv so tunnel names need no AppleScript quoting
+  osascript -e 'on run argv' \
+    -e 'display notification (item 1 of argv) with title "WireGuard"' \
+    -e 'end run' "$1" < /dev/null > /dev/null || log "notification failed"
+}
+
+disconnect() {
+  local name stopped= failed=
   while IFS= read -r name; do
-    log "bouncing $name"
     $nc stop "$name"
-    wait_for "$name" Disconnected 10 || log "$name did not disconnect in 10s"
-    $nc start "$name"
+    if wait_for "$name" Disconnected 10; then
+      log "disconnected $name"
+      stopped=${stopped:+$stopped, }$name
+    else
+      log "$name did not disconnect in 10s (status: $($nc status "$name" | head -1))"
+      failed=${failed:+$failed, }$name
+    fi
   done < <(active_tunnels)
+  [ -n "$stopped$failed" ] || log "no active WireGuard tunnels"
+  [ -z "$stopped" ] || notify "Disconnected $stopped because the Wi-Fi network changed"
+  [ -z "$failed" ] || notify "Could not disconnect $failed after the Wi-Fi network changed"
 }
 
 watch_events() {
@@ -82,5 +102,5 @@ while IFS= read -r line; do
   [ -n "$current" ] && [ "$current" != "$last" ] || continue
   log "network changed: ${last:-none} -> $current"
   last=$current
-  bounce
+  disconnect
 done < <(watch_events)
