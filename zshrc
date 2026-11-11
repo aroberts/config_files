@@ -106,6 +106,16 @@ unsetopt nomatch
 : ${PROMPT_LOCAL:=}
 : ${RPROMPT_LOCAL:=}
 
+# tmux copies update-environment vars (SSH_CONNECTION, SSH_AUTH_SOCK, ...) into
+# the session on attach, but running shells never see the change. Pull the
+# session environment before each prompt so a remote attach, and the local
+# reattach after it, reach every pane.
+if [[ -n $TMUX ]]; then
+  autoload -Uz add-zsh-hook
+  _tmux_sync_env() { eval "$(tmux show-environment -s 2>/dev/null)" }
+  add-zsh-hook precmd _tmux_sync_env
+fi
+
 # prompt
 export PS1='${(e)PROMPT_LOCAL}[${SSH_CONNECTION+"%{$fg_bold[green]%}%n@%m:"}%{$fg_bold[blue]%}%~%{$reset_color%}]$(git_super_status) '
 which virtualenv_prompt_info > /dev/null
