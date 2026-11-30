@@ -23,7 +23,7 @@ alias xjcp='xargs -J % cp %'
 __uname Darwin && alias fixscreen='sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist &&  sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist'
 __uname Darwin && __check caffeinate && alias keep_screen_awake="caffeinate -dims || true"
 
-alias tls='tmux ls'
+alias tls='tmux ls -O activity'
 
 # Install Ghostty's terminfo on a remote host so TERM=xterm-ghostty works there.
 # Usage: install-ghostty-ssh-terminfo user@host
