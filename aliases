@@ -73,6 +73,16 @@ __uname Darwin && __check claude && rclaude() {
   claude "$@"
 }
 
+# Open a URL in a Chrome app-mode window (no tabs, no address bar).
+# Usage: borderless-chrome <url>
+__uname Darwin && borderless-chrome() {
+  if [ $# -ne 1 ]; then
+    echo "usage: borderless-chrome <url>" >&2
+    return 1
+  fi
+  open -na "Google Chrome" --args --app="$1"
+}
+
 __uname_not Darwin && alias ls='ls --color'
 __uname_not Darwin && function addsysuser() {
   syntax="addsysuser <description> <shortname>"
