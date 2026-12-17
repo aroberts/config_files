@@ -83,9 +83,9 @@
 [pull]
   rebase = false
 [help]
-	autocorrect = 0
+  autocorrect = 0
 [init]
-  defaultBranch = master
+  defaultBranch = main
 
 # [filter "ansible-vault"]
 #   smudge = /Users/aroberts/bin/vault-git-tool smudge
