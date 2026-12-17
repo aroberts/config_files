@@ -18,6 +18,7 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/tmux-ghostty"
 MAP="$STATE_DIR/map"
 LOCK="$STATE_DIR/map.lock"
 RESTORED="$STATE_DIR/restored"
+LOG="$STATE_DIR/map.log"
 
 # Seconds to wait before judging a detach. Closing a Ghostty window hangs up
 # its shell and the tty device disappears; a manual detach leaves the shell.
@@ -69,7 +70,14 @@ lock() {
 # windows that tmux-rehydrate hasn't reattached yet.
 record() {
   local live clients
-  live=$(terminals) || return 0
+  pgrep -xq ghostty || return 0
+  # Ghostty older than 1.4.0 has no tty property, so this fails on every call.
+  # Exit 0 regardless: tmux shows a message in the pane when a hook fails.
+  if ! live=$(terminals 2>&1); then
+    printf '%s record: cannot list Ghostty terminals (needs Ghostty 1.4.0+): %s\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$live" >> "$LOG"
+    return 0
+  fi
   clients=$(tmux list-clients -F '#{client_tty}	#{session_name}') || return 0
   lock || return 1
   touch "$MAP"
